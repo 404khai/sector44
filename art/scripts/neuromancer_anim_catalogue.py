@@ -98,6 +98,8 @@ def S(**kw):
         "deck_tap_dx": 0.0, "deck_tap_dy": 0.0,
         "tab_blend": 0.0,
         "shimmer": 0.0,
+        # dagger handle grip active / aligned with the forearm in the carry
+        "dgr": 0.0, "dgf": 0.0,
     }
     st.update(kw)
     return st
@@ -164,6 +166,8 @@ def state_to_body(st):
     b.deck_tap_dy = st["deck_tap_dy"]
     b.tablet_blend = st["tab_blend"]
     b.shimmer = st["shimmer"]
+    b.dagger_grip = st["dgr"]
+    b.dagger_forearm = st["dgf"]
     return b
 
 
@@ -395,9 +399,10 @@ class Locomotion:
                 st["shoulder_l"] = 2.0 + 1.2 * math.cos(2.0 * math.pi * t)
                 continue
             if self.hands == "dagger" and side == "R":
-                # the blade is live: low guard, tip forward, swinging only a little
-                dagger_hand(st, (-0.235, -0.230 + swing * 0.35, 1.020 + 0.012 * math.cos(
+                # the blade is live: low guard, blade on the forearm line and swinging a little
+                dagger_hand(st, (-0.188, -0.205 + swing * 0.28, 1.055 + 0.012 * math.cos(
                     4.0 * math.pi * t)), (-0.22, -1.0, -0.12 + swing * 0.10), (0.0, 0.36, -0.93))
+                st["dgf"] = 1.0
                 st["shoulder_r"] = -1.2 * math.cos(2.0 * math.pi * t)
                 continue
             if self.crouch:
@@ -1311,11 +1316,11 @@ def dagger_clips():
                 spine_pitch=12.0, head_yaw=8.0, shoulder_r=8.0)
     set_feet(cut, "L", 0.150, -0.100, yaw=16.0)
     set_feet(cut, "R", -0.175, 0.055, yaw=-12.0)
-    dagger_hand(cut, (0.135, -0.395, 1.170), (0.86, -0.42, -0.28), (0.0, 0.55, -0.83))
+    dagger_hand(cut, (0.020, -0.310, 1.110), (0.86, -0.42, -0.28), (0.0, 0.55, -0.83))
     set_hand(cut, "L", (0.265, -0.130, 1.190), (0.60, -0.20, -0.75), (-1.0, 0.0, 0.2),
              grip=0.4, thumb=0.4)
     follow = with_(cut, hips_yaw=26.0, spine_yaw=-26.0, chest_yaw=-16.0, head_yaw=14.0)
-    dagger_hand(follow, (0.235, -0.290, 1.085), (0.55, -0.55, -0.63), (0.0, 0.63, -0.78))
+    dagger_hand(follow, (0.070, -0.220, 1.030), (0.55, -0.55, -0.63), (0.0, 0.63, -0.78))
     out.append(keys_clip("Neuromancer_Dagger_Slash", 18,
                          [(0.0, guard), (0.26, wind, "out"), (0.52, cut, "snap"),
                           (0.74, follow, "out"), (1.0, guard, "smooth")], tag="combat",
@@ -1323,7 +1328,7 @@ def dagger_clips():
 
     # backhand: same arc, reversed — the return stroke
     bh_wind = with_(cut, hips_yaw=22.0, spine_yaw=-22.0, chest_yaw=-14.0)
-    dagger_hand(bh_wind, (0.240, -0.330, 1.150), (0.80, -0.40, -0.45), (0.0, 0.62, -0.78))
+    dagger_hand(bh_wind, (0.060, -0.240, 1.100), (0.80, -0.40, -0.45), (0.0, 0.62, -0.78))
     bh_cut = with_(guard, hips_yaw=-26.0, spine_yaw=24.0, chest_yaw=16.0, spine_pitch=11.0,
                    head_yaw=-8.0, hips_pitch=5.0)
     set_feet(bh_cut, "L", 0.150, -0.075, yaw=20.0)
@@ -1431,7 +1436,7 @@ def dagger_clips():
     set_hand(fore, "L", (0.165, -0.245, 1.215), (0.60, -0.68, -0.30), (-1.0, 0.0, 0.25),
              grip=0.36, thumb=0.3)
     # the blade lies flat along the inner left forearm, hilt at the wrist beside the deck clamp
-    dagger_hand(fore, (0.215, -0.212, 1.236), (-0.72, -0.63, -0.30), (0.30, -0.10, 0.95))
+    dagger_hand(fore, (0.140, -0.200, 1.210), (-0.72, -0.63, -0.30), (0.30, -0.10, 0.95))
     out.append(keys_clip("Neuromancer_Dagger_Stow_Forearm", 22,
                          [(0.0, guard), (0.38, with_(fore, hips_yaw=2.0), "out"),
                           (0.70, fore, "smooth"), (1.0, stand(), "smooth")], tag="combat",

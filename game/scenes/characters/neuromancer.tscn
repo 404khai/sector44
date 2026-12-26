@@ -54,7 +54,7 @@ bone_name = "RightHand"
 visible = false
 
 [node name="Dagger" parent="Model/NM_Rig/Skeleton3D/DaggerHand" instance=ExtResource("5_dagger")]
-transform = Transform3D(0, -1, 0, 0, 0, -1, 1, 0, 0, 0, 0.055, 0.02)
+transform = Transform3D(0.000000, 0.939693, 0.342020, 0.000000, -0.342020, 0.939693, 1.000000, 0.000000, 0.000000, 0.025807, 0.073276, -0.038000)
 
 [node name="DaggerHip" type="BoneAttachment3D" parent="Model/NM_Rig/Skeleton3D"]
 bone_name = "Hips"
@@ -67,4 +67,4 @@ bone_name = "Deck_Dock"
 visible = false
 
 [node name="Dagger" parent="Model/NM_Rig/Skeleton3D/DaggerForearm" instance=ExtResource("5_dagger")]
-transform = Transform3D(-0.359862, 0.899999, 0.245971, -0.080443, 0.232722, -0.969211, -0.929531, -0.368568, -0.011349, 0.068411, -0.072531, 0.025753)
+transform = Transform3D(0.250542, -0.897093, -0.363940, -0.967928, -0.239321, -0.076423, -0.018540, 0.371415, -0.928282, 0.065094, -0.043708, -0.059249)

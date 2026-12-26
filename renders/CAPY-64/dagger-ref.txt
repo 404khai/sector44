@@ -1,0 +1,13 @@
+--Reference: FM 3-25.150 Combatives, 7-3 (D1)
+"The best way to hold the knife is either with the straight grip or the reverse grip."
+
+--Straight grip
+Grip the knife in the strong hand by forming a 'vee' ... The handle should lay diagonally across the palm. Point the blade toward the enemy, usually with the cutting edge down.
+
+--Reverse grip
+Grip the knife with the blade held parallel with the forearm, cutting edge facing outward.
+
+--> docs/animation-references/dagger-grip.md
+The same grip_solve.hilt_in_hand heel->web contract as the sword; Dagger_SECTION (0.017, 0.021).
+Carry clips align the blade line to the solved forearm (0.0 deg).
+Gate on 25 dagger clips: hand <= 2 mm, finger <= 2 mm, guard/wrist 0.0 mm.

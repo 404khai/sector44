@@ -510,6 +510,9 @@ class Body:
         self.tablet_blend = 0.0
         # cloak shell rigidity, drives the render of his plates only
         self.shimmer = 0.0
+        # dagger grip: wrap amount for the right hand, and whether the blade rides the forearm
+        self.dagger_grip = 0.0
+        self.dagger_forearm = 0.0
 
 
 SPINE_WEIGHTS = (0.34, 0.36, 0.30)
@@ -571,6 +574,29 @@ def apply_body(poser, rig, body):
                   twist=rig.axis(upper, 0))
         poser.set_world(hand_b, poser.hand_frame(poser.wrist(side), h.fingers, h.palm))
         curl_fingers(poser, side, h.grip, h.thumb)
+        if side == "R" and body.dagger_grip > 0.0:
+            from grip_solve import grasp
+
+            H = dagger_hilt_in_hand("R")
+            hand_world = poser.world("RightHand")
+            hilt = hand_world @ H
+            if body.dagger_forearm > 0.0:
+                wrist = poser.wrist("R")
+                fore = wrist - poser.head("RightLowerArm")
+                if float(np.linalg.norm(fore)) > 1e-6:
+                    z_h = norm(fore)
+                    y_h = project(hilt[:3, 1], z_h)
+                    if float(np.linalg.norm(y_h)) < 1e-6:
+                        y_h = project(np.array([0.0, 0.0, 1.0]), z_h)
+                    y_h = norm(y_h)
+                    x_h = np.cross(y_h, z_h)
+                    new_hilt = frame(x_h, y_h, z_h, hilt[:3, 3])
+                    new_hand = new_hilt @ np.linalg.inv(H)
+                    new_hand[:3, 3] = wrist
+                    poser.set_world("RightHand", new_hand)
+                    hilt = poser.world("RightHand") @ H
+            grasp(poser, rig, "R", hilt, wrap=min(body.dagger_grip, 1.0),
+                  thumb_wrap=0.7, section=DAGGER_SECTION)
 
     poser.rotate_about_head("Neck", rx(body.neck[0]) @ ry(body.neck[1]) @ rz(body.neck[2]))
     poser.rotate_about_head("Head", rx(body.head[0]) @ ry(body.head[1]) @ rz(body.head[2]))
@@ -709,20 +735,28 @@ def tablet_world(poser, rig, blend):
     return frame_lerp(holster, held, blend)
 
 
-# Dagger grip in hand-bone space: blade out of the index side of the fist, edge up, like the
-# sword's grip but rotated so a raked revolver hilt sits in the palm.
-DAGGER_ROT = np.array([[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]])
-DAGGER_POS = np.array([0.0, 0.055, 0.020])
+# Dagger handle frame in weapon space: Z runs up the hilt toward the guard (the blade direction),
+# Y is the side the back of the hand faces (the cutting edge), origin at the modelled `Grip`
+# marker (0, -0.018, -0.026). The grip itself is the 30 x 36 mm revolver-style handle, so the
+# fingers wrap a 15 x 18 mm section. `dagger_grip` is the weapon root in hand-bone space, the same
+# contract `grip_solve.hilt_in_hand` gives the sword.
+DAGGER_GRIP_ORIGIN = np.array([0.0, -0.018, -0.026])
+DAGGER_HANDLE = frame(np.array([0.0, 0.0, -1.0]), np.array([1.0, 0.0, 0.0]),
+                      np.array([0.0, -1.0, 0.0]), DAGGER_GRIP_ORIGIN)
+DAGGER_SECTION = (0.017, 0.021)
+DAGGER_HANDLE_LEN = 0.065
 
 
 def dagger_grip(side="R"):
-    m = np.eye(4)
-    m[:3, :3] = DAGGER_ROT
-    p = DAGGER_POS.copy()
-    if side == "L":
-        p[0] = -p[0]
-    m[:3, 3] = p
-    return m
+    from grip_solve import hilt_in_hand
+
+    return hilt_in_hand(side) @ np.linalg.inv(DAGGER_HANDLE)
+
+
+def dagger_hilt_in_hand(side="R"):
+    from grip_solve import hilt_in_hand
+
+    return hilt_in_hand(side)
 
 
 # The modelled hip scabbard sits on the Hips bone, angled down the right hip. These are its
@@ -744,22 +778,30 @@ def dagger_world(poser, side="R"):
 
 
 def dagger_hand(st, grip_point, blade, edge, side="R", grip=0.95, thumb=0.7):
-    """Pose a hand so the dagger's grip sits at `grip_point` with the blade along `blade`."""
-    y_s = norm(vec(blade))
-    z_s = project(vec(edge), y_s)
-    if np.linalg.norm(z_s) < 1e-6:
-        z_s = project(np.array([0.0, 0.0, 1.0]), y_s)
-    z_s = norm(z_s)
-    x_s = np.cross(y_s, z_s)
-    dagger_rot = np.column_stack([x_s, y_s, z_s])
-    hand_rot = dagger_rot @ DAGGER_ROT.T
-    wrist = np.array(grip_point, float) - hand_rot @ DAGGER_POS
+    """Pose a hand so the dagger's `Grip` marker sits at `grip_point` with the blade along `blade`.
+
+    The hand follows the hilt exactly as it does for the sword: `grip_solve.hilt_in_hand` puts
+    the handle across the palm, and the blade leaves the fist on the index side.
+    """
+    z_h = norm(vec(blade))
+    y_h = project(vec(edge), z_h)
+    if np.linalg.norm(y_h) < 1e-6:
+        y_h = project(np.array([0.0, 0.0, 1.0]), z_h)
+    y_h = norm(y_h)
+    x_h = np.cross(y_h, z_h)
+    hilt_rot = np.column_stack([x_h, y_h, z_h])
+    H = dagger_hilt_in_hand(side)
+    hand_rot = hilt_rot @ H[:3, :3].T
+    wrist = np.array(grip_point, float) - hand_rot @ H[:3, 3]
     pre = "hl" if side == "L" else "hr"
     st[pre + "x"], st[pre + "y"], st[pre + "z"] = wrist
     st[pre + "fx"], st[pre + "fy"], st[pre + "fz"] = hand_rot[:, 1]
     st[pre + "px"], st[pre + "py"], st[pre + "pz"] = -hand_rot[:, 2]
     st[pre + "g"] = grip
     st[pre + "t"] = thumb
+    if side == "R":
+        st["dgr"] = grip
+        st["dgf"] = st.get("dgf", 0.0)
     return st
 
 

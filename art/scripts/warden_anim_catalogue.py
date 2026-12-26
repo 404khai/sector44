@@ -929,11 +929,11 @@ def officer_clips(p):
     yank_pose = with_(base, hips_y=0.05, chest_yaw=14.0, spine_yaw=10.0, spine_pitch=p.spine_bias + 9.0,
                       chest_pitch=p.chest_bias + 5.0, head_pitch=p.head_bias + 12.0,
                       head_yaw=-12.0, hips_z=-p.hips_drop - 0.03)
-    yank = free_hand(yank_pose, (0.12, -0.25, 1.15), (0.3, -0.4, -0.9), (-1.0, 0.0, 0.0),
+    yank = free_hand(yank_pose, (0.11, -0.16, 1.12), (0.3, -0.4, -0.9), (-1.0, 0.0, 0.0),
                      grip=0.0, thumb=0.1)
     yank_stumble = with_(yank_pose, hips_y=0.13, hips_pitch=-6.0, hips_z=-p.hips_drop - 0.06,
                          head_pitch=p.head_bias + 16.0)
-    yank_stumble = free_hand(yank_stumble, (0.17, -0.20, 1.10), (0.4, -0.2, -0.9),
+    yank_stumble = free_hand(yank_stumble, (0.13, -0.08, 1.08), (0.4, -0.2, -0.9),
                              (-1.0, 0.0, 0.0), grip=0.0, thumb=0.1)
     recover = with_(base, chest_yaw=10.0, chest_pitch=p.chest_bias + 3.0, head_pitch=p.head_bias + 4.0)
     out.append(keys_clip("%s_Chip_Pull" % p.key, 40,
@@ -1121,7 +1121,7 @@ def state_to_body(st, profile):
     from warden_anim_rig import WBody
 
     s = profile.scale
-    b = WBody(s)
+    b = WBody(s, profile.arch)
     b.hips_off = np.array([st["hips_x"], st["hips_y"], st["hips_z"]])
     b.hips = [st["hips_pitch"], st["hips_roll"], st["hips_yaw"]]
     b.spine = [st["spine_pitch"], st["spine_roll"], st["spine_yaw"]]

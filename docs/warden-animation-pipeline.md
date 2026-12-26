@@ -76,13 +76,15 @@ direction, weapon up)` in upright-torso body space. `warden_anim_rig.apply_warde
   the ground (`ankle_height()`), so heel strike, flat foot and toe-off never sink or float;
 - attaches the authored weapon to the **chest**, so leaning, breathing and recoil carry the gun the
   way a held rifle is carried;
-- puts the right hand on the `Grip` socket and the left hand on the fore-end (or on the
-  `Mag_Socket` during a reload), solving each arm with two-bone IK to the wrist and orienting the
-  hand from the socket frame, then curling the 30 finger bones around it. The support hand sits
-  0.125 m down the handguard rather than the weapon's own `Grip_Support` marker at 0.26 m: the
-  WARDEN arms are 0.548 m, and a hand out at the marker is beyond the left shoulder's reach at every
-  chest-height carry. The magazine socket is the marker's own position (0.055 m forward of the grip,
-  0.028 m below it);
+- puts the right hand on the weapon's own `Grip` marker and the left hand on its `Grip_Support`
+  marker (or on the magazine at `Mag_Socket` + the reload offset), using the same grip contract
+  as Sentinel and Killshot: `grip_solve.hilt_in_hand` seats the handle across the palm, the hand
+  follows the marker, and `grip_solve.grasp` wraps each finger round that weapon's modelled
+  handle section (pistol grip 52 x 40 mm, handguard/pump/sleeve per archetype, magazine 40 x 62
+  mm). The palm offset opens with the handle thickness so the knuckles and thumb root stay clear.
+  The feasibility slide then shifts the chest-carried weapon by the residual until both wrists are
+  on their markers (the WARDEN arms are short, 0.53-0.58 m, so a fore-end marker at 0.26-0.37 m
+  needs the gun pulled closer);
 - if a pose asks for the gun further out than the arms reach, pulls it back toward the chest until
   both hands are on it, so no clip can leave a hand floating next to the fore-end. The offline
   validator reports that correction per clip (the whole set is under 3 cm).
@@ -190,8 +192,10 @@ combat contract — durations, hit frames, `finished` — is unchanged). `Warden
 
 ## 9. Verification
 
-- `art/scripts/validate_warden_animations.py` — all 200 clips, every frame: hands never leave the
-  slots, feet never sink, the muzzle never points through the floor, nothing goes non-finite.
+- `art/scripts/validate_warden_animations.py` — all 200 clips, every frame: the right hand within
+  **2 mm** of `Grip` and the left within **2 mm** of `Grip_Support` / `Mag_Socket` (or the free
+  beat's authored target), no finger bone more than **2 mm** inside the handle it wraps, feet never
+  sink, the muzzle never points through the floor, nothing goes non-finite.
 - `game/tests/warden_animation_suite.gd` (inside `run_smoke_tests.sh`) — per archetype: the library
   loads, every manifest clip exists with ≥20 bone tracks and its event count, the walk/run blend
   spaces carry all eight directions, the crouch space five points, a one-shot takes control and hands

@@ -175,3 +175,9 @@ Ids `S1`–`S20` are cited only in `sword-grip.md`; the `W`-numbered sources abo
 | Image group | Where it came from |
 |---|---|
 | `images/sword-grip/` | Wikimedia Commons: the Getty Fiore plates (*Ms. Ludwig XV 13*, 23r and 29v, public domain), Meyer 1570 plate 155 (public domain), *Cpg 359* 46v (public domain), *The Brescia Spadona 01* (CC BY), and the Walters 51.479 hand-and-a-half (public domain). All resized to ≤1400 px wide and re-checked with `file(1)`. |
+
+## Dagger grip
+
+- **D1** U.S. Army, *FM 3-25.150 Combatives*, §7-3 Bayonet/Knife — the straight and reverse grips.
+- **D2** *Get a Grip! A Complete Guide to Knife Grips*, SWAT Magazine (2007).
+- **D3** U.S. Marine Corps, *MCCS-BLAK-2069* Combat Conditioning — reverse-grip slash.

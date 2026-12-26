@@ -443,7 +443,7 @@ def carry_state():
     set_feet(st, "R", -0.140, 0.02, yaw=-6.0)
     # the hilt sits a hand in from where it was: at the old reach the fist came up to 18 mm short
     # of its grip pose on the walk cycles, dragging the sword with it (weapon gate, 16 Dec)
-    sword_hand(st, (-0.244, 0.006, 1.020), (-0.60, 0.74, -0.30), (0.56, 0.34, 0.76))
+    sword_hand(st, (-0.222, 0.010, 1.040), (-0.60, 0.74, -0.30), (0.56, 0.34, 0.76))
     set_hand(st, "L", (0.255, -0.045, 1.000), (0.30, 0.42, -0.86), (-1.0, 0.0, 0.2),
              grip=0.30, thumb=0.30)
     return st
@@ -583,7 +583,7 @@ def crouch_clips():
             st = loc.state(t)
             for k in ("hlx", "hly", "hlz", "hlfx", "hlfy", "hlfz", "hlpx", "hlpy", "hlpz",
                       "hlg", "hlt", "hrx", "hry", "hrz", "hrfx", "hrfy", "hrfz", "hrpx",
-                      "hrpy", "hrpz", "hrg", "hrt"):
+                      "hrpy", "hrpz", "hrg", "hrt", "hrgrip", "hlgrip", "hltwo", "hlstation"):
                 st[k] = base[k]
             return st
 
@@ -668,8 +668,8 @@ class ArmedCrouch(Locomotion):
         st = Locomotion.state(self, t)
         for k in ("hlx", "hly", "hlz", "hlfx", "hlfy", "hlfz", "hlpx", "hlpy", "hlpz",
                   "hlg", "hlt", "hrx", "hry", "hrz", "hrfx", "hrfy", "hrfz", "hrpx",
-                  "hrpy", "hrpz", "hrg", "hrt", "hips_yaw", "spine_yaw", "chest_yaw",
-                  "head_yaw", "neck_pitch", "head_pitch"):
+                  "hrpy", "hrpz", "hrg", "hrt", "hrgrip", "hlgrip", "hltwo", "hlstation",
+                  "hips_yaw", "spine_yaw", "chest_yaw", "head_yaw", "neck_pitch", "head_pitch"):
             st[k] = self.base[k]
         smp = self.track.sample(t)
         drop = st["hips_z"] - smp.hips_z
@@ -1207,12 +1207,12 @@ def combat_clips():
         return st
 
     out.append(Clip("Sentinel_Block_Idle", 72, loop=True, tag="sword", fn=block_idle))
-    recoil = with_(blk, hips_z=-0.16, hips_y=0.12, spine_pitch=-6.0, chest_pitch=-4.0,
+    recoil = with_(blk, hips_z=-0.16, hips_y=0.07, spine_pitch=-6.0, chest_pitch=-4.0,
                    neck_pitch=6.0, head_pitch=8.0)
     set_feet(recoil, "L", 0.19, 0.02, yaw=26.0)
     set_feet(recoil, "R", -0.17, -0.14, yaw=-14.0)
-    sword_hand(recoil, (-0.12, -0.10, 1.26), (0.20, -0.22, 0.95), (0.0, 0.95, 0.25))
-    half_sword(recoil, (-0.12, -0.10, 1.26), (0.20, -0.22, 0.95), (0.0, 0.95, 0.25))
+    sword_hand(recoil, (-0.13, -0.12, 1.27), (0.20, -0.22, 0.95), (0.0, 0.95, 0.25))
+    half_sword(recoil, (-0.13, -0.12, 1.27), (0.20, -0.22, 0.95), (0.0, 0.95, 0.25))
     out.append(keys_clip("Sentinel_Block_Impact", 20,
                          [(0.0, blk), (0.18, recoil, "snap"), (0.45, with_(blk, hips_z=-0.12), "out"),
                           (1.0, blk, "smooth")], tag="sword", events=[(3, "block")],

@@ -232,8 +232,10 @@ authored blade along local `+Z`; the renders bridge that to the `+Y` grip conven
 - the guard disc, wing web or hilt block is inside the wrist or forearm,
 - the blade comes within **2 mm** of the body capsules or the cape — carried or sheathed.
 
-Known open item (16 Dec): the drawn-sword carry's hilt sits at the edge of the right arm's reach, so
-the fist lands 3–15 mm short of its grip pose on a handful of frames of the `Combat_Walk_*` cycles.
+Closed (26 Dec): the crouch family now copies the guard's grip flags (so the fingers wrap the hilt),
+the drawn-sword carry hilt was pulled 22 mm in toward the right shoulder so every `Combat_Walk_*`
+frame reaches its grip pose, and the `Block_Impact` recoil key keeps the half-sword rear hand on
+`Grip_Blade`.
 
 The cape is simulated with the sword as a collider (`CapeSim.sword_capsules`), so the mantle lies over
 the blade instead of through it; the check would be meaningless otherwise.

@@ -72,9 +72,9 @@ def _socket(axes, socket, palm=(0.0, 0.050, 0.0)):
 
 
 GRIP_R = _socket(((0.0, 0.0, -1.0), (0.0, -1.0, 0.0), (-1.0, 0.0, 0.0)), (0.0, 0.0, 0.0))
-# The support hand sits on the fore-end, but how far forward is a per-archetype choice: the WARDEN
-# arms are short (0.55 m), so a hold at the far end of the marker's 0.175 m leave the wrist short of
-# its target. Each profile sets its own reachable support distance.
+# The support hand used to sit short of the fore-end's marker to fit the WARDEN's short arms.
+# The grip contract now solves it onto the weapon's own `Grip_Support` marker and lets the
+# feasibility slide move the weapon instead (see `apply_warden`).
 DEFAULT_SUPPORT = 0.125
 
 
@@ -88,12 +88,128 @@ GRIP_BOTH_L = _socket(((1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0)), (0.
 MAG_L = _socket(((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, -1.0, 0.0)), (0.0, 0.030, -0.048))
 
 # Socket positions in weapon space (mirrors the markers the weapon build exports).
-# Marker positions read out of the shipped weapon .glb files (enemy_rifle: Muzzle 0.613 m out,
-# Grip_Support 0.260 m, Mag_Socket 0.055 m forward and 0.028 m below the grip), not the pistol-grip
-# tube: `Grip` is the origin, the bore runs -Y, +Z is up.
-SOCKET_SUPPORT = np.array([0.0, -0.260, 0.030])
+# Marker positions read out of the shipped weapon .glb files: `Grip` is the origin, the bore runs
+# -Y, +Z is up. Each archetype's own weapon has its own fore-end and magazine markers.
 SOCKET_MAG = np.array([0.0, -0.055, -0.028])
 MUZZLE_Z = 0.030
+WEAPON_MARKERS = {
+    "scout": {
+        "Grip": np.array([0.0, 0.0, 0.0]),
+        "Grip_Support": np.array([0.0, -0.260, 0.030]),
+        "Mag_Socket": np.array([0.0, -0.055, -0.028]),
+        "Muzzle": np.array([0.0, -0.613, 0.030]),
+    },
+    "gunner": {
+        "Grip": np.array([0.0, 0.0, 0.0]),
+        "Grip_Support": np.array([0.0, -0.330, -0.004]),
+        "Mag_Socket": np.array([0.0, -0.060, -0.024]),
+        "Muzzle": np.array([0.0, -0.602, 0.056]),
+    },
+    "marksman": {
+        "Grip": np.array([0.0, 0.0, 0.0]),
+        "Grip_Support": np.array([0.0, -0.370, 0.030]),
+        "Mag_Socket": np.array([0.0, -0.075, -0.020]),
+        "Muzzle": np.array([0.0, -0.814, 0.052]),
+    },
+}
+WEAPON_MARKERS["id_officer"] = WEAPON_MARKERS["scout"]
+
+# The handle a hand closes on at each marker: (frame in weapon space, (half-thickness, half-width)).
+# The frame's Z is the handle's long axis, Y the side the back of the hand faces. The sections are
+# the modelled cross-sections: the pistol grip 52 x 40 mm, the handguard 62 x 58 mm (pump 86 x
+# 62 mm, marksman barrel sleeve 60 x 50 mm), the magazine 40 x 62 mm.
+GRIP_SECTION = (0.026, 0.020)
+SUPPORT_SECTION = {"scout": (0.031, 0.029), "gunner": (0.043, 0.031),
+                   "marksman": (0.030, 0.025), "id_officer": (0.031, 0.029)}
+MAG_SECTION = (0.020, 0.031)
+# The hand's grip point sits 55 mm down the palm; the grip/fore-end/mag markers are where the
+# fist closes, and `hilt_in_hand` from `grip_solve` is the same heel->web contract the sword uses.
+HILT_IN_HAND = {}
+SOCKET_GRIP = {}
+SOCKET_SUPPORT = {}
+SOCKET_MAG_HAND = {}
+
+
+def _handle_frame(origin, axis, bow):
+    z = norm(vec(axis))
+    y = norm(project(vec(bow), z))
+    x = np.cross(y, z)
+    return frame(x, y, z, vec(origin))
+
+
+def grip_handle(arch):
+    """Weapon-space handle frame for the firing hand at `Grip`: Z up the grip, back of hand right."""
+    return _handle_frame(WEAPON_MARKERS[arch]["Grip"], (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0))
+
+
+def support_handle(arch):
+    """Weapon-space handle frame for the support hand at `Grip_Support`."""
+    return _handle_frame(WEAPON_MARKERS[arch]["Grip_Support"], (0.0, -1.0, 0.0), (0.0, 0.0, -1.0))
+
+
+def mag_handle(arch, t=0.0):
+    """Weapon-space handle frame for the support hand on the magazine at reload phase `t`."""
+    origin = WEAPON_MARKERS[arch]["Mag_Socket"] + np.array([0.0, 0.030 * clamp(t), -0.145 * clamp(t)])
+    return _handle_frame(origin, (0.0, 0.0, 1.0), (0.0, -1.0, 0.0))
+
+
+def _hand_socket(handle, side):
+    """The weapon-in-hand transform for a hand closing on `handle` (mirrors `hand_from_socket`)."""
+    from grip_solve import hilt_in_hand
+
+    return hilt_in_hand(side) @ np.linalg.inv(handle)
+
+
+def warden_hilt(side, section):
+    """`grip_solve.hilt_in_hand` with the palm offset opened for this weapon's handle thickness.
+
+    The sword's hilt sits 38 mm into the palm for an 11-12 mm radius; a 30 mm handguard needs the
+    palm that much further off its axis or the knuckles and thumb root start inside the steel.
+    """
+    from grip_solve import hilt_in_hand
+
+    H = hilt_in_hand(side).copy()
+    extra = max(max(section) - 0.0125, 0.0) + 0.008
+    H[2, 3] -= extra
+    return H
+
+
+def _box_world(center, half, rot=None):
+    m = np.eye(4)
+    if rot is not None:
+        m[:3, :3] = rot
+    m[:3, 3] = vec(center)
+    return m
+
+
+# The weapon solids the grip gate measures a finger against: the pistol grip, the fore-end the
+# support hand wraps, and the magazine it takes out. (frame in weapon space, half extents, label).
+GRIP_BOX = {
+    "scout": (_box_world((0.0, 0.0, -0.020), (0.020, 0.026, 0.055), None), (0.020, 0.026, 0.055)),
+    "gunner": (_box_world((0.0, 0.0, -0.022), (0.022, 0.028, 0.058), None), (0.022, 0.028, 0.058)),
+    "marksman": (_box_world((0.0, 0.0, -0.020), (0.020, 0.026, 0.055), None), (0.020, 0.026, 0.055)),
+}
+GRIP_BOX["id_officer"] = GRIP_BOX["scout"]
+SUPPORT_BOX = {
+    "scout": (_box_world((0.0, -0.260, 0.030), (0.031, 0.110, 0.029)), (0.031, 0.110, 0.029)),
+    "gunner": (_box_world((0.0, -0.330, -0.004), (0.043, 0.055, 0.031)), (0.043, 0.055, 0.031)),
+    "marksman": (_box_world((0.0, -0.370, 0.030), (0.030, 0.095, 0.026)), (0.030, 0.095, 0.026)),
+}
+SUPPORT_BOX["id_officer"] = SUPPORT_BOX["scout"]
+MAG_BOX_REL = (_box_world((0.0, 0.0, -0.067), (0.020, 0.031, 0.065), None),
+               (0.020, 0.031, 0.065))
+
+
+def weapon_boxes(arch, mag_t=0.0):
+    """The solids this archetype's weapon presents at reload phase `mag_t`, in weapon space."""
+    off = np.eye(4)
+    off[:3, 3] = (WEAPON_MARKERS[arch]["Mag_Socket"] + np.array(
+        [0.0, 0.030 * clamp(mag_t), -0.145 * clamp(mag_t)]))
+    return [
+        (GRIP_BOX[arch][0], GRIP_BOX[arch][1], "pistol grip"),
+        (SUPPORT_BOX[arch][0], SUPPORT_BOX[arch][1], "fore-end"),
+        (off @ MAG_BOX_REL[0], MAG_BOX_REL[1], "magazine"),
+    ]
 
 
 def weapon_matrix(pos, aim, up, scale=1.0):
@@ -118,9 +234,10 @@ def hand_from_socket(weapon_world, socket):
 class WBody(Body):
     """A frame of WARDEN animation: the shared Body plus the gun it is carrying."""
 
-    def __init__(self, scale=1.0):
+    def __init__(self, scale=1.0, arch="scout"):
         super().__init__()
         self.scale = scale
+        self.arch = arch
         self.weapon = None          # (pos, aim, up) in upright-torso body space
         self.left_mode = "support"  # support | grip | mag | free | none
         self.mag = 0.0              # 0 = seated in the well, 1 = out and down in the left hand
@@ -134,6 +251,11 @@ class WBody(Body):
         self.reach_error = {"L": 0.0, "R": 0.0}
         self.fit_shift = 0.0         # metres the weapon had to be pulled in to stay in both hands
         self.wrist = {"L": np.zeros(3), "R": np.zeros(3)}
+        self.hilt = {"L": None, "R": None}
+        self.free_error = 0.0
+        self.residual = {}
+        self.markers = {}
+        self.weapon_world = None
 
 
 _chest_inv = {}
@@ -200,31 +322,44 @@ def apply_warden(poser, rig, body):
     # the gun rides the chest, so leaning and breathing carry it the way a held rifle does
     weapon_world = None
     if body.weapon is not None:
+        arch = body.arch
         pos, aim, up = body.weapon
         pos = vec(pos) * s
         chest_world = poser.world("Chest")
-        anchor = chest_world[:3, 3]
-        # A pose can ask for the gun further out than the arms reach. Pull it back toward the chest
-        # until both hands are on it rather than let a wrist fall short of the fore-end: the weapon
-        # staying in the hands is the invariant every clip has to hold.
-        for _ in range(4):
+        rot_arm = chest_world[:3, :3] @ chest_inv(rig)[:3, :3]
+        M_r = grip_handle(arch)
+        H_r = warden_hilt("R", GRIP_SECTION)
+        S_r = H_r @ np.linalg.inv(M_r)
+        for _ in range(24):
             weapon_world = chest_world @ (chest_inv(rig) @ weapon_matrix(pos / s, aim, up, s))
-            _place_arm(poser, rig, body, "R", hand_from_socket(weapon_world, GRIP_R),
-                       body.elbow_r, body.grip_r, body.thumb_r)
-            weapon_world = poser.world("RightHand") @ np.linalg.inv(GRIP_R)
+            hand_r = weapon_world @ S_r
+            _place_arm(poser, rig, body, "R", hand_r, body.elbow_r, body.grip_r, body.thumb_r,
+                       grip_section=GRIP_SECTION)
+            rr = (poser.head("RightHand") - hand_r[:3, 3]).copy()
+            # the gun follows the firing hand it is actually in; any shortfall is recorded in
+            # `reach_error` and the feasibility slide below gives the hand its reach back
+            weapon_world = poser.world("RightHand") @ H_r @ np.linalg.inv(M_r)
             _place_left(poser, rig, body, weapon_world)
             err = body.reach_error["R"]
             if body.left_mode in ("support", "grip", "mag"):
                 err = max(err, body.reach_error["L"])
-            if err <= 0.004:
+            if err <= 0.0012:
                 break
-            step = anchor - weapon_world[:3, 3]
-            dist = float(np.linalg.norm(step))
-            if dist < 1e-4:
+            # shift the weapon by the mean unreachable residual so the hand reaches its marker
+            need = [rr] if body.reach_error["R"] > 0.0012 else []
+            if body.left_mode in ("support", "grip", "mag") and body.reach_error["L"] > 0.0012:
+                need.append(body.residual["L"])
+            if not need:
                 break
-            move = step / dist * min(err * 1.15, 0.06)
-            pos = pos + move
-            body.fit_shift += float(np.linalg.norm(move))
+            delta = sum(need) / len(need)
+            pos = pos + rot_arm.T @ delta
+            body.fit_shift += float(np.linalg.norm(delta))
+        body.markers = {
+            "Grip": weapon_world @ M_r,
+            "Grip_Support": weapon_world @ support_handle(arch),
+            "Mag_Socket": weapon_world @ mag_handle(arch, body.mag),
+        }
+        body.weapon_world = weapon_world
     else:
         _place_left(poser, rig, body, None)
 
@@ -233,7 +368,7 @@ def apply_warden(poser, rig, body):
     return poser
 
 
-def _place_arm(poser, rig, body, side, hand_matrix, elbow, grip, thumb):
+def _place_arm(poser, rig, body, side, hand_matrix, elbow, grip, thumb, grip_section=None):
     upper, lower, hand_b = _arm_names(side)
     target = clamp_reach(poser, rig, upper, lower, hand_matrix[:3, 3], 0.985)
     poser.ik2(upper, lower, target, elbow, twist=rig.axis(upper, 1))
@@ -241,9 +376,18 @@ def _place_arm(poser, rig, body, side, hand_matrix, elbow, grip, thumb):
     out = hand_matrix.copy()
     out[:3, 3] = wrist
     body.reach_error[side] = float(np.linalg.norm(hand_matrix[:3, 3] - wrist))
+    body.residual = getattr(body, "residual", {})
+    body.residual[side] = wrist - hand_matrix[:3, 3]
     body.wrist[side] = wrist
     poser.set_world(hand_b, out)
-    curl_fingers(poser, side, grip, thumb)
+    if grip_section is not None:
+        from grip_solve import grasp
+
+        wrap_section = (grip_section[0] + 0.004, grip_section[1] + 0.004)
+        grasp(poser, rig, side, out @ warden_hilt(side, grip_section), wrap=min(grip, 1.0),
+              thumb_wrap=thumb, section=wrap_section)
+    else:
+        curl_fingers(poser, side, grip, thumb)
     return out
 
 
@@ -254,17 +398,22 @@ def _place_left(poser, rig, body, weapon_world):
         pos, fingers, palm = body.free_left
         hand = poser.hand_frame(vec(pos) * body.scale, fingers, palm)
         _place_arm(poser, rig, body, "L", hand, body.elbow_l, body.grip_l, body.thumb_l)
+        body.free_error = body.reach_error["L"]
         return
     if weapon_world is None:
         return
     if body.left_mode == "mag":
-        socket = _mag_socket(body.mag)
+        M = mag_handle(body.arch, body.mag)
+        section = MAG_SECTION
     elif body.left_mode == "grip":
-        socket = GRIP_BOTH_L
+        M = grip_handle(body.arch)
+        section = GRIP_SECTION
     else:
-        socket = support_grip(body.support)
-    hand = hand_from_socket(weapon_world, socket)
-    _place_arm(poser, rig, body, "L", hand, body.elbow_l, body.grip_l, body.thumb_l)
+        M = support_handle(body.arch)
+        section = SUPPORT_SECTION[body.arch]
+    hand = weapon_world @ M @ np.linalg.inv(warden_hilt("L", section))
+    _place_arm(poser, rig, body, "L", hand, body.elbow_l, body.grip_l, body.thumb_l,
+               grip_section=section)
 
 
 def _mag_socket(t):

@@ -81,7 +81,13 @@ exactly:
   (`tap_frame`) is one continuous blend rather than a pop;
 - the tablet and the dagger are posed *the other way round*: `tablet_hand()` and `dagger_hand()`
   place the hand so the device's own frame lands where it should, which keeps the runtime
-  `BoneAttachment3D` transforms valid by construction.
+  `BoneAttachment3D` transforms valid by construction;
+- the dagger uses the same grip contract as Sentinel's sword (`grip_solve.hilt_in_hand`): the
+  modelled `Grip` marker (0, -0.018, -0.026) is the handle point, the blade leaves the fist on the
+  index side, and `grip_solve.grasp` wraps the fingers round the 30 x 36 mm revolver-style grip.
+  In the carry (`Dagger_Walk/Jog`, `Crouch_Dagger`) the blade line is aligned to the solved
+  forearm; `art/scripts/validate_neuromancer_animations.py` gates hand-on-marker at 2 mm, finger
+  penetration at 2 mm, guard-vs-wrist clearance and the forearm alignment.
 
 `--validate` re-evaluates every Action inside Blender and compares nine bone heads against the
 Python FK; the current set matches to 0.00000 m.

@@ -126,18 +126,23 @@ def blade_edge_from_hand(hand_world):
 # --- the wrap solve -----------------------------------------------------------
 
 
-def _ellipse_r(phi):
-    """Radius of the hilt's cross-section in direction `phi` (0 = the thin axis)."""
+def _ellipse_r(phi, section=None):
+    """Radius of the hilt's cross-section in direction `phi` (0 = the thin axis).
+
+    `section` is (half-thickness, half-width); the sword's hilt is its default, while every
+    other weapon in the project passes the section a hand at that marker is actually closing on.
+    """
+    a, b = section if section is not None else (HILT_A, HILT_B)
     c, s = math.cos(phi), math.sin(phi)
-    return 1.0 / math.sqrt((c / HILT_A) ** 2 + (s / HILT_B) ** 2)
+    return 1.0 / math.sqrt((c / a) ** 2 + (s / b) ** 2)
 
 
-def _wrap_point(hilt, zc, phi, extra):
+def _wrap_point(hilt, zc, phi, extra, section=None):
     c = hilt[:3, 3]
     x = hilt[:3, 0]
     y = hilt[:3, 1]
     z = hilt[:3, 2]
-    return c + z * zc + (x * math.cos(phi) + y * math.sin(phi)) * (_ellipse_r(phi) + extra)
+    return c + z * zc + (x * math.cos(phi) + y * math.sin(phi)) * (_ellipse_r(phi, section) + extra)
 
 
 def _radial_angle(hilt, point):
@@ -156,12 +161,25 @@ def _aim(poser, name, target, roll_axis):
     poser.set_world(name, frame(x, y, np.cross(x, y), head))
 
 
-def _spiral(poser, rig, names, start, lengths, hilt, zc, phi0, sign, stop_radius, wrap):
+def _section_radius(phi, section):
+    """Distance from the centre to the handle's box face along direction `phi`."""
+    a, b = section
+    c, s = abs(math.cos(phi)), abs(math.sin(phi))
+    if c < 1e-9:
+        return b
+    if s < 1e-9:
+        return a
+    return min(a / c, b / s)
+
+
+def _spiral(poser, rig, names, start, lengths, hilt, zc, phi0, sign, stop_radius, wrap,
+            section=None, clearance=None):
     """Lay a finger chain along a logarithmic spiral onto the hilt and stop on its surface.
 
     Each bone advances tangentially by its own length at its own radius while the radius drops
-    toward `stop_radius` -- the shape a finger makes when it closes on a handle. The radius never
-    passes `stop_radius`, so a bone can never be driven through the hilt by its neighbour.
+    toward the handle's cross-section -- the shape a finger makes when it closes on a handle. The
+    radius never passes the section envelope plus the finger's own pad, so a bone can never be
+    driven through the hilt by its neighbour.
     """
     rho = float(np.linalg.norm(project(start - hilt[:3, 3], hilt[:3, 2])))
     total = sum(lengths)
@@ -173,6 +191,8 @@ def _spiral(poser, rig, names, start, lengths, hilt, zc, phi0, sign, stop_radius
         dphi = length / (max(rho, 1e-4) * cos_in)
         phi += sign * dphi
         rho = max(rho - length * sin_in, stop_radius)
+        if section is not None and clearance is not None:
+            rho = max(rho, _section_radius(phi, section) + clearance)
 
         target = hilt[:3, 3] + hilt[:3, 2] * zc + (
             hilt[:3, 0] * math.cos(phi) + hilt[:3, 1] * math.sin(phi)) * rho
@@ -224,7 +244,8 @@ def grasp(poser, rig, side, hilt_world, wrap=1.0, thumb_wrap=1.0, section=None):
         # millimetre into the steel under the sampling, so the off-blade wrap keeps more room
         clear = 0.0022 if section is None or max(section) <= HILT_B else 0.0038
         stop = pad + (max(section) if section is not None else HILT_B) + clear
-        _spiral(poser, rig, names, base, lengths, hilt, zc, phi0, s, stop, wrap)
+        _spiral(poser, rig, names, base, lengths, hilt, zc, phi0, s, stop, wrap, section,
+                pad + clear)
 
     # thumb: opposes the fingers, lying across them on the near side and into the guard side
     thumb = ["%sThumb%s" % (pre, seg) for seg in ("Metacarpal", "Proximal", "Distal")]
@@ -235,7 +256,8 @@ def grasp(poser, rig, side, hilt_world, wrap=1.0, thumb_wrap=1.0, section=None):
         phi0 = _radial_angle(hilt, base)
         stop = (THUMB_R[2] + FINGER_R["Index"]
                 + (max(section) if section is not None else HILT_B) + 0.0022)
-        _spiral(poser, rig, thumb, base, lengths, hilt, zc, phi0, -s * thumb_wrap, stop, wrap)
+        _spiral(poser, rig, thumb, base, lengths, hilt, zc, phi0, -s * thumb_wrap, stop, wrap,
+                section, THUMB_R[2] + FINGER_R["Index"] + 0.0022)
 
 
 # --- the weapon's collision volume -------------------------------------------
@@ -264,6 +286,24 @@ def _seg_dist(p, a, b):
     t = float(np.dot(p - a, ab)) / max(float(np.dot(ab, ab)), 1e-12)
     t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
     return float(np.linalg.norm(p - (a + ab * t)))
+
+
+def box_depth(box_world, point, radius, half_extents):
+    """Sphere-vs-oriented-box penetration in metres (positive = the surface is inside the box).
+
+    Used by the firearm and dagger grip gates: a finger lying on the grip surface has a centre one
+    finger-radius off the face and reads zero; one pressed through it reads the intrusion.
+    """
+    inv = np.linalg.inv(np.asarray(box_world, float))
+    p = inv[:3, :3] @ vec(point) + inv[:3, 3]
+    hx, hy, hz = half_extents
+    dx = max(abs(p[0]) - hx, 0.0)
+    dy = max(abs(p[1]) - hy, 0.0)
+    dz = max(abs(p[2]) - hz, 0.0)
+    outside = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if outside > 1e-12:
+        return max(radius - outside, 0.0)
+    return radius + min(hx - abs(p[0]), hy - abs(p[1]), hz - abs(p[2]))
 
 
 def _bow_world(sword):
