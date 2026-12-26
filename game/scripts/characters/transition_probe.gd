@@ -93,6 +93,12 @@ func attach(scene_path: String) -> bool:
 		return false
 	model = scene.instantiate() as Node3D
 	add_child(model)
+	# the WARDEN scene carries a WardenModel (it exports `arch`) whose idle autodrive travels back to
+	# `locomotion` every frame when no agent is driving it; left on it cancels the seam the probe just
+	# stepped, and the measurement describes the model's idle behaviour instead of the graph
+	# transition.
+	if "arch" in model and "autodrive" in model:
+		model.set("autodrive", false)
 	runner = scene_path.get_file().get_basename()
 	tree = model.find_child("AnimationTree", true, false) as AnimationTree
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer

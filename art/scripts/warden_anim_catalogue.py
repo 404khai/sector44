@@ -629,35 +629,54 @@ def reload_clip(p, empty=False):
     return keys_clip(name, n, keys, tag="reload", events=events)
 
 
-def raise_clip(p):
+def hold_blend(a, b, u):
+    """Body state interpolated between two holds, field by field.
+
+    Raising and lowering the weapon is a single continuous move between the carry hold and the aim
+    hold, not a pose that snaps to the middle and waits: the arms are solved off the weapon's grip
+    sockets, so the hand path follows the weapon smoothly only if the weapon itself moves on a
+    smooth curve. A smoothstep over the whole clip gives both ends zero velocity, which is what
+    the A/B transition seams need.
+    """
+    out = {}
+    for k, va in a.items():
+        vb = b.get(k, va)
+        if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+            out[k] = va + (vb - va) * u
+        else:
+            out[k] = va
+    for k, vb in b.items():
+        out.setdefault(k, vb)
+    return out
+
+
+def carry_hold(p):
     low = S(hips_z=-p.hips_drop - 0.004)
     set_feet(low, "L", p.stance, -0.02, yaw=p.foot_yaw)
     set_feet(low, "R", -p.stance, 0.04, yaw=-p.foot_yaw)
     carry(low, p.carry)
-    mid = with_(low, hips_z=-p.hips_drop - 0.014, spine_pitch=p.spine_bias + 2.0,
-                chest_yaw=4.0, head_yaw=-2.0)
-    pos = p.carry[0]
-    aim = p.carry[1]
-    carry(mid, ((pos[0] - 0.01, pos[1] - 0.05, pos[2] + 0.12),
-                (aim[0] - 0.02, aim[1], aim[2] + 0.22), p.carry[2]))
-    return keys_clip("%s_Raise" % p.key, 18,
-                     [(0.0, low), (0.55, mid, "out"), (1.0, aim_state(p), "smooth")],
-                     tag="weapon", events=[(10, "shoulder")])
+    low["lmode"] = "support"
+    return low
+
+
+def raise_clip(p):
+    low = carry_hold(p)
+    top = aim_state(p)
+
+    def fn(t):
+        return hold_blend(low, top, smooth(t))
+
+    return Clip("%s_Raise" % p.key, 18, tag="weapon", fn=fn, events=[(10, "shoulder")])
 
 
 def lower_clip(p):
-    low = S(hips_z=-p.hips_drop - 0.004)
-    set_feet(low, "L", p.stance, -0.02, yaw=p.foot_yaw)
-    set_feet(low, "R", -p.stance, 0.04, yaw=-p.foot_yaw)
-    carry(low, p.carry)
-    base = aim_state(p)
-    mid = with_(base, hips_z=-p.hips_drop - 0.016, chest_yaw=4.0)
-    pos = p.carry[0]
-    aim = p.carry[1]
-    carry(mid, ((pos[0] - 0.01, pos[1] - 0.05, pos[2] + 0.12),
-                (aim[0], aim[1], aim[2] + 0.22), p.carry[2]))
-    return keys_clip("%s_Lower" % p.key, 20,
-                     [(0.0, base), (0.45, mid, "out"), (1.0, low, "smooth")], tag="weapon")
+    top = aim_state(p)
+    low = carry_hold(p)
+
+    def fn(t):
+        return hold_blend(top, low, smooth(t))
+
+    return Clip("%s_Lower" % p.key, 20, tag="weapon", fn=fn)
 
 
 def melee_clip(p):

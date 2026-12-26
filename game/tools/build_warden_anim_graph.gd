@@ -272,14 +272,44 @@ func _build_tree() -> AnimationNodeStateMachine:
 		if not animations.has(clip_name):
 			printerr("missing clip %s for state %s" % [clip_name, state])
 			continue
-		sm.add_node(state, _clip(clip_name), Vector2(680, y))
+		# raise and lower bridge the core column to the aim state, and the travel pathfinder scores
+		# a route by these editor positions, so they sit on the line between locomotion and aim
+		var pos := Vector2(80, 300) if state in ["raise", "lower"] else Vector2(680, y)
+		sm.add_node(state, _clip(clip_name), pos)
 		y += 90.0
+
+	# Aiming is not a straight crossfade: the arms are solved off the weapon's two grip sockets,
+	# so the firing-arm bone rotations differ by ~90 degrees between the carry and the aim hold and
+	# a fade between them swings the hands through a wide arc the pose never takes. The authored
+	# Raise and Lower clips carry the weapon between the two holds (both hands stay on their
+	# markers every frame), so aim entry and exit are routed through them. The entry transitions
+	# are added first so `travel("aim")` finds the raise path rather than another state that can
+	# also reach aim.
+	# A* in the graph scores a route by the editor-space distance between the nodes times the
+	# transition priority: the aim route nodes sit to the right of the core column, so their
+	# weight has to be lowered to beat the shorter-looking crouch detour.
+	for route in [[&"locomotion", &"raise", false, false], [&"crouch", &"raise", false, false],
+			[&"aim", &"lower", true, false], [&"raise", &"aim", true, true],
+			[&"lower", &"locomotion", true, true]]:
+		var t := _add_transition(sm, route[0], route[1])
+		if t == null:
+			continue
+		t.priority = 0.2
+		# the transition clips start and end on the held poses, so they are entered and left with
+		# a cut: a fade from the mid-raise pose would swing the solved arms again
+		if route[2]:
+			t.xfade_time = 0.0
+		if route[3]:
+			t.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
 
 	var core: Array[StringName] = [&"locomotion", &"crouch", &"aim"]
 	for a in core:
 		for b in core:
-			if a != b:
-				_add_transition(sm, a, b)
+			if a == b:
+				continue
+			if (a == &"locomotion" and b == &"aim") or (a == &"aim" and b == &"locomotion"):
+				continue
+			_add_transition(sm, a, b)
 	for pair: Array in states:
 		var state: StringName = StringName(pair[0])
 		for base in core:
@@ -300,12 +330,24 @@ func _build_tree() -> AnimationNodeStateMachine:
 	return sm
 
 
-func _add_transition(sm: AnimationNodeStateMachine, from: StringName, to: StringName) -> void:
+func _add_transition(sm: AnimationNodeStateMachine, from: StringName, to: StringName) \
+		-> AnimationNodeStateMachineTransition:
 	if not sm.has_node(String(from)) or not sm.has_node(String(to)) or from == to:
-		return
+		return null
 	for i in sm.get_transition_count():
 		if sm.get_transition_from(i) == String(from) and sm.get_transition_to(i) == String(to):
-			return
+			return sm.get_transition(i)
 	var t := AnimationNodeStateMachineTransition.new()
 	AnimTransitionPlan.apply(t, from, to)
 	sm.add_transition(String(from), String(to), t)
+	return t
+
+
+## A chapter that hands over on its own last frame (the aim raise and lower), whatever the model is
+## doing. Giving it higher priority than any other outgoing transition means the graph will not
+## wander to whichever state happens to be first in the list.
+func _auto_advance(t: AnimationNodeStateMachineTransition) -> void:
+	if t == null:
+		return
+	t.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	t.priority = 2

@@ -236,8 +236,18 @@ metre**, and no fade length fixes that.
 
 - `killshot stand to crouch`: 558 mm/frame² on the head, a 612 mm gap between `KS_Loco_Idle` and
   `KS_Loco_Crouch_Idle` — the standing idle and the crouched idle simply do not share a head height.
-- `warden locomotion to aim`: a 511 mm hand gap between `Scout_Walk_F` and `Scout_Aim_Idle`, and
-  482 mm/frame² at 240 and 280 ms alike, because a fade can only redistribute the same distance.
+- `warden locomotion to aim`, `aim to fire`, `fire to aim` — **fixed** (CAPY-66). The arms are
+  solved off the weapon's two grip sockets, so the carry and aim holds differ by 60-96° at the
+  shoulder and elbow and a crossfade between the two poses swings the firing hand through an arc
+  neither hold takes (824 mm/frame at the widest). The WARDEN graph now routes locomotion/crouch →
+  aim through the authored `Raise` clip and aim → locomotion through the authored `Lower` clip:
+  both are smoothstep blends between the two holds that keep both hands on their grip markers on
+  every frame, cut in and out at their endpoints so no fade crosses the solved arms. The probe now
+  measures `locomotion to aim` 52 mm/frame² against the 482 baseline, `aim to locomotion` 8.5
+  against 0.9, `aim to fire` 170 against 195.9 and `fire to aim` 148 against 494.4 — inside the
+  recorded baseline, which is unchanged. The transitions probe also stops the WARDEN's idle
+  `WardenModel` autodrive from travelling back to `locomotion` mid-seam, so the WARDEN seams now
+  measure the graph transition rather than the idle model.
 - `neuromancer knockdown to get up`: 702 mm/frame² at the first frame, an 855 mm head gap. The clips agree on hips, feet
   and hands there (19 / 2 / 272 mm) — it is the *head* that travels a metre, which is the get-up
   starting from a pose the knockdown's last frame is nowhere near.
